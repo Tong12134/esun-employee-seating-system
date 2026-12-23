@@ -40,6 +40,7 @@ flowchart TD
 
 - Docker Desktop（含 Docker Compose v2）
 - Git（供版本控制）
+- Python 3（執行乾淨環境驗收與部分靜態檢查）
 - **不需要**在主機另外安裝 MySQL、Maven 或 Spring Boot。需要獨立修改程式時，建議使用 VS Code。
 
 ## 從 GitHub Clone 後啟動
@@ -141,30 +142,31 @@ docker compose logs --tail=150 db api web
 
 成功回傳 HTTP `204 No Content`；無效輸入回傳 `400`，不存在的員工／座位依對應錯誤回傳 `404`，座位衝突回傳 `409`。讀取查詢、資料更新均透過 Stored Procedure。
 
+
 ## 測試與驗收
 
-先啟動一般開發環境，再執行：
+請先確認 Docker Desktop 已啟動，並已建立 `.env`。以下指令均於專案根目錄執行。
+
+| 測試項目 | 執行指令 | 驗證內容 |
+|---|---|---|
+| 後端單元測試 | `docker compose run --rm --no-deps api-test` | Service 業務邏輯 |
+| 資料庫與 API 驗證 | `bash scripts/verify-backend.sh` | DB、Stored Procedures、GET API、輸入驗證及 SQL Rollback |
+| Transaction 整合測試 | `bash scripts/run-transaction-it.sh` | 4 項真實 MySQL 交易與回滾測試 |
+| 乾淨環境重建 | `bash scripts/clean-room-check.sh` | 全新 DB 初始化、Web/API 建置、GET API 及單元測試 |
+| 提交前檢查 | `bash scripts/preflight-release.sh` | 必要檔案、SQL 宣告及基本版控安全檢查 |
+
+執行 `verify-backend.sh` 前，須先啟動一般開發環境：
 
 ```bash
-# 單元測試
-docker compose run --rm --no-deps api-test
-
-# DB 表格、Stored Procedures、GET API、輸入驗證、MySQL ROLLBACK
-bash scripts/verify-backend.sh
-
-# Spring Service + Stored Procedure + 獨立 MySQL：4 項 Transaction 整合測試
-bash scripts/run-transaction-it.sh
-
-# 不碰原本開發 DB，從零初始化另一份資料庫並測試完整 Web/API
-bash scripts/clean-room-check.sh
-
-# 檢查提交檔案、版控安全及原始檔同步
-bash scripts/preflight-release.sh
+docker compose up --build -d
 ```
 
-`run-transaction-it.sh` 會在**獨立測試資料庫**使用測試用 Trigger 模擬日誌寫入失敗，確認 `Employee` 與 `SeatChangeLog` 不會只更新一半。測試類別：`backend/src/test/java/dev/example/seating/integration/SeatingTransactionIT.java`。
+其餘測試可獨立執行。API 驗證需使用 `curl`，乾淨環境測試需安裝 Python 3。
 
-`clean-room-check.sh` 使用不對主機發布連接埠的隔離 Docker Compose 專案，並使用暫存 MySQL 資料目錄；不會刪除你目前的座位資料。完整手動流程見 [TEST_CASES.md](TEST_CASES.md)，GitHub 操作見 [docs/GITHUB_SUBMISSION.md](docs/GITHUB_SUBMISSION.md)。
+Transaction 整合測試使用獨立 MySQL，透過測試用 Trigger 模擬日誌寫入失敗，確認座位異動與日誌寫入能一併回滾。
+
+乾淨環境測試使用獨立 Docker Compose 專案與暫存資料庫，不影響一般開發資料。前端操作、座位異動及 API 異常情境另依 [TEST_CASES.md](TEST_CASES.md) 手動驗收。
+
 
 **測試紀錄（開發環境，2026-12-23）：** 
 - 後端功能驗收：11 項通過，0 項失敗。
@@ -185,7 +187,7 @@ compose.yaml                一般開發環境
 compose.integration.yaml    獨立交易整合測試環境
 compose.smoke.yaml          全新環境可重建驗收
 .env.example                不含真實密碼的設定範例
-TEST_CASES.md               v6 手動／API 驗收案例
+TEST_CASES.md               前端操作與 REST API 驗收案例
 docs/                       設計說明、SQL 同步、GitHub 指南與交件清單
 .github/workflows/ci.yml    CI 編譯與單元測試
 ```
