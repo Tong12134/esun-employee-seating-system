@@ -2,7 +2,7 @@
 
 員工座位安排系統：協助人資依樓層檢視座位、安排／更換／清除員工座位，透過前端預覽與明確提交避免誤操作。
 
-> 此專案為實作／展示用途，使用虛構員工資料。沒有登入、角色權限等正式內部系統所需機制，請勿在未增加必要安全控制前對外公開部署。
+> 此專案為實作／展示用途，使用虛構員工資料。沒有登入、角色權限等正式內部系統所需機制。
 
 ## 功能摘要
 
@@ -101,7 +101,22 @@ bash scripts/clean-room-check.sh
 docker compose down
 ```
 
-注意：一般關閉請勿加上 `-v`，以免刪除資料庫 Volume。
+注意： 若執行 docker compose down -v，將一併移除 Compose 管理的資料 Volume，請確認不需要保留資料後再使用。
+
+### 6. 查看服務狀態與日誌
+
+如需確認容器運行狀態：
+
+```bash
+docker compose ps
+```
+
+如需查看各服務日誌：
+
+```bash
+docker compose logs --tail=150 db api web
+```
+
 
 ## API
 
@@ -175,15 +190,6 @@ docs/                       設計說明、SQL 同步、GitHub 指南與交件�
 .github/workflows/ci.yml    CI 編譯與單元測試
 ```
 
-## 常見問題
-
-- **員工讀取回傳 500，`Connection is read-only`：** 檢查 `DB/03_procedures.sql` 的 `sp_get_employees`、`sp_get_seats` 是否宣告 `READS SQL DATA`，以及 Service 查詢方法在目前 Connector/J 下的行為。
-- **姓名出現亂碼：** 確認 `DB/02_sample_data.sql` 匯入編碼為 UTF-8／`SET NAMES utf8mb4`，以及既有 DB 中的 `Employee.NAME` 是否已錯誤寫入。
-- **程式已修改但畫面沒變：** `docker compose up -d --build web`，並強制重新整理瀏覽器。
-- **找不到 Stored Procedure：** 新建資料庫才會自動執行初始化腳本；應檢查 Log 或使用獨立乾淨環境測試。
-- **查看容器日誌：** `docker compose logs --tail=150 db api web`。
-
-關閉一般開發環境：`docker compose down`（保留資料）。**不要在有需要保留的測試資料時執行 `docker compose down -v`**，因為 `-v` 會移除 Volume。
 
 ## 使用限制與安全性
 
