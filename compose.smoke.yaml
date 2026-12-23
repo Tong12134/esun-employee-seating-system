@@ -1,0 +1,45 @@
+# Independent clean-room validation. NO host ports, no shared named volumes.
+# Run only via scripts/clean-room-check.sh.
+services:
+  db:
+    image: mysql:8.4
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD in .env}
+      MYSQL_DATABASE: seating_db
+      MYSQL_USER: seat_app
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD in .env}
+    volumes:
+      - ./DB:/docker-entrypoint-initdb.d:ro
+    tmpfs:
+      - /var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 36
+      start_period: 20s
+
+  api:
+    build: ./backend
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:mysql://db:3306/seating_db?useUnicode=true&characterEncoding=utf8&connectionTimeZone=UTC
+      SPRING_DATASOURCE_USERNAME: seat_app
+      SPRING_DATASOURCE_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD in .env}
+    depends_on:
+      db:
+        condition: service_healthy
+
+  web:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    depends_on:
+      - api
+
+  api-test:
+    build:
+      context: ./backend
+      target: builder
+    working_dir: /app
+    command: ["mvn", "-B", "test"]
+    profiles: [test]
